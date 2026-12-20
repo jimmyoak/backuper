@@ -22,7 +22,9 @@ backuper/
     ├── lib/
     │   └── common.sh                # log/success/warn/error helpers
     └── projects/
-        └── quierocambiarlo.sh       # One file per project
+        ├── quierocambiarlo.sh       # One file per project
+        ├── pirfila.sh
+        └── vps-security.sh          # Pulls the VPS security reports; fails on alerts
 ```
 
 ## Conventions

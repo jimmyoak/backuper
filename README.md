@@ -5,6 +5,7 @@ Dockerized backup service. Runs on any machine (Raspberry Pi, VPS, laptop) and b
 ## How it works
 
 - **Database**: dumps Postgres directly over SSH (no temp file on the remote), saves a timestamped `.sql.gz` locally, and prunes dumps older than a configurable retention window.
+- **Security reports**: pulls the daily security report and the SSH/fail2ban journal that the OVH VPS writes to `/var/log/secreport`, so there is a copy an attacker on the VPS cannot erase. The run fails (and logs the lines) if the newest report flags an unknown SSH key or a changed sensitive file, or if it is more than a day old.
 - **Uploads/files**: syncs a live mirror with `rsync --delete`, but before deleting anything locally it moves displaced files into a dated archive directory. Storage cost = one full copy of current files + N days of delta (only what changed or was deleted). On the first run it does a full download; subsequent runs transfer only differences.
 
 ## Prerequisites
@@ -70,6 +71,10 @@ docker compose exec backuper /opt/backuper/run-all.sh
 | `QC_DB_USER` | `basic` | Postgres superuser for `pg_dumpall` |
 | `QC_DB_RETENTION_DAYS` | `30` | Days to keep database dumps |
 | `QC_UPLOADS_RETENTION_DAYS` | `30` | Days to keep displaced files in the uploads archive |
+| `SEC_REMOTE_HOST` | — | VPS host (the same as `QC_REMOTE_HOST`) |
+| `SEC_REMOTE_USER` | `debian` | SSH user on the remote |
+| `SEC_REMOTE_PATH` | `/var/log/secreport` | Folder with the reports on the remote |
+| `SEC_RETENTION_DAYS` | `365` | Days to keep pulled reports and journals |
 | `PF_REMOTE_HOST` | — | Pirfila host IP or hostname |
 | `PF_REMOTE_USER` | `debian` | SSH user on the remote |
 | `PF_DB_CONTAINER` | `pirfila-pirfila-database-1` | Docker container name for Postgres |
@@ -90,9 +95,13 @@ docker compose exec backuper /opt/backuper/run-all.sh
         └── archive/
             ├── 2025-01-15/   ← files deleted or overwritten on that day
             └── 2025-01-16/
-└── pirfila/
-    └── database/
-        └── dump_2025-01-15_03-00-01.sql.gz
+├── pirfila/
+│   └── database/
+│       └── dump_2025-01-15_03-00-01.sql.gz
+└── vps-security/
+    ├── 2025-01-15.txt        ← daily report (SSH logins by key, fail2ban, changed files)
+    └── journal/
+        └── 2025-01-15.log    ← SSH and fail2ban journal of that day
 ```
 
 ## Adding a new project
