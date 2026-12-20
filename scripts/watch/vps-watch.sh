@@ -11,7 +11,8 @@
 #   - a new listening port
 #   - the VPS unreachable for 3 runs in a row
 #   - no fully successful backup run for over 30 hours (run-all.sh writes /backups/.last_backup_ok)
-# The "Github actions" deploy key is only recorded (its Azure IPs change on every deploy).
+# The "Github actions" deploy key has no fixed IP, so it is checked against GitHub's published Actions ranges
+# (api.github.com/meta, refreshed daily): a login from outside them alerts.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -62,6 +63,24 @@ NOW="$(sed -n 's/^NOW //p' <<<"${OUT}")"
 ALERTS=""
 alert() { ALERTS="${ALERTS}${1}"$'\n'; }
 
+# ── GitHub Actions ranges (for the deploy key) ────────────────────────────────
+GH_CIDRS="${STATE}/github_actions_cidrs"
+if [ ! -s "${GH_CIDRS}" ] || [ -n "$(find "${GH_CIDRS}" -mmin +1440 2>/dev/null)" ]; then
+  if curl -s --max-time 30 https://api.github.com/meta | jq -r '.actions[]' > "${GH_CIDRS}.tmp" 2>/dev/null \
+     && [ "$(wc -l < "${GH_CIDRS}.tmp")" -gt 100 ]; then
+    mv "${GH_CIDRS}.tmp" "${GH_CIDRS}"
+  else
+    rm -f "${GH_CIDRS}.tmp"; warn "vps-watch: could not refresh GitHub's Actions IP ranges"
+  fi
+fi
+# 0 = inside a GitHub Actions IPv4 range, 1 = outside, 2 = cannot tell (no ranges, or IPv6)
+in_github_ranges() {
+  [ -s "${GH_CIDRS}" ] && [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 2
+  awk -v ip="$1" 'function toint(a,p){split(a,p,".");return ((p[1]*256+p[2])*256+p[3])*256+p[4]}
+    BEGIN{x=toint(ip)} /^[0-9.]+\/[0-9]+$/{split($0,c,"/");b=toint(c[1]);s=2^(32-c[2]);lo=int(b/s)*s;if(x>=lo&&x<lo+s){f=1;exit}}
+    END{exit f?0:1}' "${GH_CIDRS}"
+}
+
 # ── Logins ────────────────────────────────────────────────────────────────────
 KEYS="$(sed -n 's/^KEY //p' <<<"${OUT}")"          # "256 SHA256:xxx comment (ED25519)"
 NEW_KNOWN=0
@@ -88,7 +107,14 @@ while IFS= read -r line; do
     [ -n "${name}" ] || alert "login with a key NOT in authorized_keys (${fp:-none}) as ${user} from ${ip} (${when})"
   fi
 
-  # New IP for a known key (the GitHub deploy key is only recorded)
+  # The GitHub deploy key: must come from GitHub's own ranges
+  if [ "${SEED}" = 0 ] && [ -n "${name}" ] && grep -qi 'github' <<<"${name}"; then
+    in_github_ranges "${ip}"; r=$?
+    [ ${r} -eq 1 ] && alert "GitHub deploy key \"${name}\" logged in from ${ip}, which is NOT a GitHub Actions address (${when})"
+    [ ${r} -eq 2 ] && alert "GitHub deploy key \"${name}\" logged in from ${ip}; could not verify it is a GitHub address (IPv6 or ranges unavailable) (${when})"
+  fi
+
+  # New IP for a known key (the GitHub deploy key is checked above, not here)
   if [ -n "${name}" ] && ! grep -qxF "${fp} ${ip}" "${STATE}/known_logins"; then
     echo "${fp} ${ip}" >> "${STATE}/known_logins"; NEW_KNOWN=$(( NEW_KNOWN + 1 ))
     if [ "${SEED}" = 0 ] && ! grep -qi 'github' <<<"${name}"; then

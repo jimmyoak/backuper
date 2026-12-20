@@ -91,7 +91,7 @@ docker compose exec backuper /opt/backuper/run-all.sh
 
 - a login is not by key, not by `debian`, or uses a key that is not in `authorized_keys`;
 - a root session opens;
-- a personal key logs in from an IP it never used before (the home IP is dynamic, so this fires when it changes; the GitHub deploy key is only recorded);
+- a personal key logs in from an IP it never used before (the home IP is dynamic, so this fires when it changes; the GitHub deploy key is instead checked against GitHub's published Actions IP ranges, refreshed daily, and alerts when it logs in from outside them);
 - `authorized_keys`, `passwd`, `group` or the sshd config change, or a new port starts listening;
 - the VPS is unreachable for 3 checks in a row, or no backup run succeeded for over 30 hours.
 
