@@ -14,7 +14,15 @@ else
 fi
 
 BACKUP_CRON="${BACKUP_CRON:-0 3 * * *}"
-echo "${BACKUP_CRON} /opt/backuper/run-all.sh >> /proc/1/fd/1 2>&1" | crontab -
+WATCH_CRON="${SEC_WATCH_CRON:-*/10 * * * *}"
+{
+  echo "${BACKUP_CRON} /opt/backuper/run-all.sh >> /proc/1/fd/1 2>&1"
+  # Frequent VPS access watch (alerts on Telegram). Only when the VPS is configured.
+  if [ -n "${SEC_REMOTE_HOST:-}" ]; then
+    echo "${WATCH_CRON} /opt/backuper/watch/vps-watch.sh >> /proc/1/fd/1 2>&1"
+  fi
+} | crontab -
 
 echo "[INFO] Backup service started. Schedule: ${BACKUP_CRON}"
+[ -n "${SEC_REMOTE_HOST:-}" ] && echo "[INFO] VPS access watch schedule: ${WATCH_CRON}"
 exec crond -f -L /dev/stdout

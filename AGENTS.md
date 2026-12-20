@@ -17,6 +17,7 @@ backuper/
 ├── ssh/
 │   └── id_rsa                       # SSH private key (gitignored, placed at deploy time)
 └── scripts/
+    ├── watch/vps-watch.sh           # Cron every 10 min: VPS access alerts on Telegram
     ├── entrypoint.sh                # Installs crontab, starts crond
     ├── run-all.sh                   # Called by cron; sources every projects/*.sh
     ├── lib/

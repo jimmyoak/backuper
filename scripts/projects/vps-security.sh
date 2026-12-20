@@ -27,6 +27,7 @@ if rsync -az \
   success "vps-security: reports pulled to ${DEST}"
 else
   error "vps-security: pulling reports failed"
+  notify "⚠️ backuper: could not pull the security reports from the VPS ${REMOTE_HOST}"
   exit 1
 fi
 
@@ -45,12 +46,15 @@ fi
 # The report is stale if the VPS stopped producing it (timer stopped, host down or tampered with).
 if [ -n "$(find "${LATEST}" -mtime +1 2>/dev/null)" ]; then
   error "vps-security: newest report $(basename "${LATEST}") is more than a day old"
+  notify "⚠️ VPS ${REMOTE_HOST}: the daily security report is more than a day old (timer stopped or host tampered with)"
   exit 1
 fi
 
 if grep -qE 'UNKNOWN KEY|\*\*CHANGED\*\*' "${LATEST}"; then
   error "vps-security: ALERT in $(basename "${LATEST}"):"
   grep -E 'UNKNOWN KEY|\*\*CHANGED\*\*' "${LATEST}" >&2
+  notify "🚨 VPS ${REMOTE_HOST}: security report $(basename "${LATEST}") flags:
+$(grep -E 'UNKNOWN KEY|\*\*CHANGED\*\*' "${LATEST}")"
   exit 1
 fi
 

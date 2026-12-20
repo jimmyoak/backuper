@@ -1,6 +1,6 @@
 FROM alpine:3.20
 
-RUN apk add --no-cache bash openssh-client rsync gzip tzdata
+RUN apk add --no-cache bash openssh-client rsync gzip tzdata curl
 
 COPY scripts/ /opt/backuper/
 
